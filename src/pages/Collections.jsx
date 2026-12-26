@@ -1,0 +1,55 @@
+import { useMemo, useState } from 'react';
+import { ArrowLeft, ArrowUpRight, BookHeart, Check, Plus, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import Modal from '../components/Modal.jsx';
+import OutfitCard from '../components/OutfitCard.jsx';
+import { useApp } from '../context/AppContext.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+import { fashionCollections } from '../data/fashionCollections.js';
+
+const collectionCovers = {
+  'College Looks': fashionCollections[1].image,
+  'Traditional Looks': fashionCollections[0].image,
+  'Wedding Looks': fashionCollections[0].looks[2].image,
+  'Western Looks': fashionCollections[1].image,
+  'Festive Looks': fashionCollections[2].image,
+  'Travel Looks': fashionCollections[2].looks[2].image,
+};
+
+export default function Collections() {
+  const { data, setData, toggleOutfitFavourite } = useApp();
+  const { user } = useAuth();
+  const [activeId, setActiveId] = useState('');
+  const [modal, setModal] = useState('');
+  const [name, setName] = useState('');
+  const [editing, setEditing] = useState(null);
+  const [addingOutfit, setAddingOutfit] = useState('');
+  const active = data.collections.find((collection) => collection.id === activeId);
+  const activeOutfits = useMemo(() => active ? data.outfits.filter((outfit) => active.outfitIds.includes(outfit.id) || outfit.collectionIds?.includes(active.id) || (active.id === 'favourites' && outfit.favourite)) : [], [active, data.outfits]);
+  function openCreate(collection) { setEditing(collection || null); setName(collection?.name || ''); setModal('name'); }
+  function saveName(event) {
+    event.preventDefault(); if (!name.trim()) return;
+    if (editing) setData((current) => ({ ...current, collections: current.collections.map((item) => item.id === editing.id ? { ...item, name: name.trim() } : item) }));
+    else { const id = crypto.randomUUID(); setData((current) => ({ ...current, collections: [...current.collections, { id, name: name.trim(), outfitIds: [] }] })); setActiveId(id); }
+    setModal(''); setName(''); setEditing(null);
+  }
+  function deleteCollection(collection) {
+    if (!window.confirm(`Delete “${collection.name}”? Saved outfits will stay in your style journal.`)) return;
+    setData((current) => ({ ...current, collections: current.collections.filter((item) => item.id !== collection.id), outfits: current.outfits.map((outfit) => ({ ...outfit, collectionIds: (outfit.collectionIds || []).filter((id) => id !== collection.id) })) })); setActiveId('');
+  }
+  function addToCollection() {
+    if (!addingOutfit || !active) return;
+    setData((current) => ({ ...current, collections: current.collections.map((item) => item.id === active.id ? { ...item, outfitIds: [...new Set([...item.outfitIds, addingOutfit])] } : item), outfits: current.outfits.map((outfit) => outfit.id === addingOutfit ? { ...outfit, collectionIds: [...new Set([...(outfit.collectionIds || []), active.id])] } : outfit) }));
+    setAddingOutfit('');
+  }
+  function removeFromCollection(outfitId) {
+    setData((current) => ({ ...current, collections: current.collections.map((item) => item.id === active?.id ? { ...item, outfitIds: item.outfitIds.filter((id) => id !== outfitId) } : item), outfits: current.outfits.map((outfit) => outfit.id === outfitId ? { ...outfit, favourite: active?.id === 'favourites' ? false : outfit.favourite, collectionIds: (outfit.collectionIds || []).filter((id) => id !== active?.id) } : outfit) }));
+  }
+  if (!user) return <div className="collections-page"><section className="editorial-collections"><div className="section-heading"><div><span className="eyebrow">FITCHECK EDITORIAL · FICTIONAL AI MODELS</span><h2>Three worlds of style.</h2></div><span className="editorial-note">LOOKBOOKS / 2026</span></div><div className="fashion-edit-grid">{fashionCollections.map((collection, index) => <Link to={`/collections/${collection.id}`} className="fashion-edit-tile" key={collection.id}><div className={`fashion-edit-image edit-tone-${index}`}><img src={collection.image} alt={`AI-generated fictional model ${collection.looks[0].model}, ${collection.looks[0].outfit}`} /><span>AI MODEL · {collection.looks[0].model.toUpperCase()}</span></div><div className="fashion-edit-meta"><span className="eyebrow">{collection.looks.length} EDITORIAL LOOKS</span><h3>{collection.name}</h3><p>{collection.subtitle}</p><ArrowUpRight size={17} /></div></Link>)}</div></section><section className="public-collections-cta"><div><span className="eyebrow">MAKE THE CLOSET YOURS</span><h2>Save your own style stories.</h2><p>Create an account to build a private wardrobe, save looks and get recommendations from your pieces.</p></div><div><Link className="button button-outline" to="/login">Log in</Link><Link className="button button-wine" to="/signup">Create account</Link></div></section></div>;
+  return <div className="collections-page">
+    {!active && <section className="editorial-collections"><div className="section-heading"><div><span className="eyebrow">FITCHECK EDITORIAL · FICTIONAL AI MODELS</span><h2>Three worlds of style.</h2></div><span className="editorial-note">LOOKBOOKS / 2026</span></div><div className="fashion-edit-grid">{fashionCollections.map((collection, index) => <Link to={`/collections/${collection.id}`} className="fashion-edit-tile" key={collection.id}><div className={`fashion-edit-image edit-tone-${index}`}><img src={collection.image} alt={`AI-generated fictional model ${collection.looks[0].model}, ${collection.looks[0].outfit}`} /><span>AI MODEL · {collection.looks[0].model.toUpperCase()}</span></div><div className="fashion-edit-meta"><span className="eyebrow">{collection.looks.length} EDITORIAL LOOKS</span><h3>{collection.name}</h3><p>{collection.subtitle}</p><ArrowUpRight size={17} /></div></Link>)}</div></section>}
+    {!active ? <><div className="page-title-row"><div><span className="eyebrow">YOUR STYLE, IN CHAPTERS</span><h1>My collections<span className="title-dot">.</span></h1><p>Little folders for the looks and moods you want to keep.</p></div><button className="button button-wine" onClick={() => openCreate()}><Plus size={17} /> New collection</button></div><div className="collection-grid">{data.collections.map((collection, index) => { const count = data.outfits.filter((outfit) => collection.outfitIds.includes(outfit.id) || outfit.collectionIds?.includes(collection.id) || (collection.id === 'favourites' && outfit.favourite)).length; const cover = collectionCovers[collection.name] || (count ? data.clothes.find((item) => data.outfits.find((outfit) => (collection.outfitIds.includes(outfit.id) || outfit.collectionIds?.includes(collection.id) || (collection.id === 'favourites' && outfit.favourite)) && outfit.items.includes(item.id)))?.image : null); return <article className="collection-tile" key={collection.id} onClick={() => setActiveId(collection.id)} role="button" tabIndex="0" onKeyDown={(event) => event.key === 'Enter' && setActiveId(collection.id)}><div className={`collection-cover cover-${index % 5}`}>{cover ? <img src={cover} alt="" /> : <div className="collection-art"><span>{['✿', '❋', '✷', '❀', '✦'][index % 5]}</span><small>FITCHECK / COLLECTION</small></div>}<span className="collection-count">{count} {count === 1 ? 'look' : 'looks'}</span><button className="collection-edit" onClick={(event) => { event.stopPropagation(); openCreate(collection); }} aria-label={`Rename ${collection.name}`}>···</button></div><div className="collection-tile-meta"><div><span className="eyebrow">COLLECTION / {String(index + 1).padStart(2, '0')}</span><h2>{collection.name}</h2></div><ArrowUpRight size={19} /></div></article>; })}<button className="collection-add-tile" onClick={() => openCreate()}><span><Plus size={22} /></span><strong>Start a new chapter</strong><small>Make a collection of your own</small></button></div></> : <><div className="collection-detail-heading"><button className="back-link" onClick={() => setActiveId('')}><ArrowLeft size={16} /> All collections</button><div className="page-title-row"><div><span className="eyebrow">YOUR STYLE, IN CHAPTERS</span><h1>{active.name}<span className="title-dot">.</span></h1><p>{activeOutfits.length} saved {activeOutfits.length === 1 ? 'look' : 'looks'} in this collection.</p></div><div className="collection-actions"><button className="button button-outline" onClick={() => openCreate(active)}>Rename</button><button className="button button-wine" onClick={() => setModal('add')}><Plus size={16} /> Add a look</button></div></div></div>{activeOutfits.length ? <div className="outfit-grid">{activeOutfits.map((outfit) => <div className="collection-outfit" key={outfit.id}><OutfitCard outfit={outfit} clothes={data.clothes} showOccasion onToggleFavourite={toggleOutfitFavourite} /><button className="remove-look" onClick={() => removeFromCollection(outfit.id)} aria-label={`Remove ${outfit.name} from collection`}><Trash2 size={15} /></button></div>)}</div> : <div className="empty-state"><div className="empty-symbol">✿</div><h2>This chapter’s waiting for its first look.</h2><p>Save an outfit from the studio, or add one from your style journal.</p><button className="button button-wine" onClick={() => setModal('add')}><Plus size={16} /> Add a saved look</button></div>}</>}
+    {modal === 'name' && <Modal title={editing ? 'Rename collection' : 'Start a new collection'} eyebrow="A NEW CHAPTER OF YOUR STYLE" onClose={() => setModal('')}><form className="save-look-form" onSubmit={saveName}><label>Collection name<input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Monsoon moods" /></label>{editing && <button type="button" className="text-danger" onClick={() => { setModal(''); deleteCollection(editing); }}>Delete collection</button>}<div className="modal-actions"><button type="button" className="button button-quiet" onClick={() => setModal('')}>Cancel</button><button type="submit" className="button button-wine"><Check size={16} /> {editing ? 'Save name' : 'Create collection'}</button></div></form></Modal>}
+    {modal === 'add' && <Modal title="Add a saved look" eyebrow={`ADD TO ${active?.name.toUpperCase()}`} onClose={() => setModal('')}><div className="save-look-form"><label>Choose an outfit<select value={addingOutfit} onChange={(event) => setAddingOutfit(event.target.value)}><option value="">Select a saved look</option>{data.outfits.filter((outfit) => !activeOutfits.some((current) => current.id === outfit.id)).map((outfit) => <option value={outfit.id} key={outfit.id}>{outfit.name}</option>)}</select></label>{!data.outfits.length && <p className="quiet">Save a look in Outfit Studio or Daily Looks first.</p>}<div className="modal-actions"><button className="button button-quiet" onClick={() => setModal('')}>Cancel</button><button className="button button-wine" disabled={!addingOutfit} onClick={() => { addToCollection(); setModal(''); }}><BookHeart size={16} /> Add to collection</button></div></div></Modal>}
+  </div>;
+}
